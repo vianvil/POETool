@@ -69,8 +69,14 @@ Cards are sorted by importance:
 - **Gear**: slots you've marked for replacement.
 
 Done automatically from the log: your character name, class, level, current act, current zone, and
-ticking off each act boss when you reach the next act. Side quests can't be seen in the log, so tick
-them with **Done** or the hotkey.
+ticking off each act boss when you reach the next act.
+
+**Quests tick themselves.** The game log records every zone you enter and what NPCs say to you. When the
+NPC who gives a quest's reward talks to you, in the right act, after you've been to the quest's zone, the
+quest is ticked and a **Ticked automatically** card appears with **Undo**. An undone quest is never
+ticked again. Walking into town with a reward waiting shows **Reward waiting: Talk to …**. If your tree on
+pathofexile.com has more points than your level and ticked quests explain, the guide says so. The Route
+tab marks quests as *auto* or *visited*.
 
 ## Gear tab: automatic
 
@@ -78,7 +84,11 @@ The app reads what you're wearing from pathofexile.com, the same source Path of 
 uses. It never reads game memory or the screen.
 
 1. Open the Gear tab and type your account name once (top right of pathofexile.com, ends in #1234).
+   The character name is optional: leave it empty and pick yours from the list.
 2. Make your Characters tab public: pathofexile.com > My Account > Privacy.
+
+If a sync fails, the Gear tab says why, and **Technical details** shows what pathofexile.com answered.
+**Copy details** puts it on the clipboard to send along with a bug report.
 
 After that it syncs by itself when you level up or enter a town (at most once a minute), and shows:
 
@@ -90,7 +100,8 @@ After that it syncs by itself when you level up or enter a town (at most once a 
   whether it's an upgrade over what you wear in that slot, from life, resistances (only up to the cap),
   movement speed, links and weapon attack DPS. Spell damage and unique effects aren't judged.
 
-The app only looks at clipboard text that starts with `Item Class:`, which is what the game copies.
+The app only looks at clipboard text that starts with `Item Class:` or `Rarity:`, which is what the game
+copies. Things you can't wear (currency, gems, maps) get a short note instead of a verdict.
 Both features can be switched off on the Gear tab. If you'd rather not connect, the old by-hand tracker
 is still there under **Track gear by hand instead**.
 

@@ -8,6 +8,7 @@
  *   { type: "zone",  name }                    ": You have entered The Coast."
  *   { type: "level", name, cls, level }        ": Sarah (Witch) is now level 7"
  *   { type: "death", name }                    ": Sarah has been slain."
+ *   { type: "say",   name, text }              "Tarkleigh: Good work." (NPC dialogue, or local chat)
  */
 const fs = require("fs");
 const path = require("path");
@@ -17,6 +18,9 @@ const RE_AREA = /Generating level (\d+) area "([^"]+)"/;
 const RE_ZONE = /\] : You have entered (.+?)\.\s*$/;
 const RE_LEVEL = /\] : (.+?) \(([A-Za-z]+)\) is now level (\d+)\s*$/;
 const RE_DEATH = /\] : (.+?) has been slain\.\s*$/;
+/* NPC and boss dialogue: "] Tarkleigh: Good work, exile." Player chat uses # $ & % @ prefixes or a <GUILD> tag;
+   plain local chat looks the same, so the app only acts on known NPC names. */
+const RE_SAY = /\] ([^:#$&%@<!\s][^:]{0,40}?): (.+)$/;
 
 /* Area ids look like 1_1_2 (Act 1), 1_5_town (Act 5 town), 2_6_1 (Act 6) ... 2_10_town. */
 function actOfArea(id) {
@@ -39,6 +43,7 @@ function parseLine(line) {
   if ((m = RE_LEVEL.exec(line))) return { type: "level", name: m[1], cls: m[2], level: parseInt(m[3], 10) };
   if ((m = RE_ZONE.exec(line))) return { type: "zone", name: m[1] };
   if ((m = RE_DEATH.exec(line))) return { type: "death", name: m[1] };
+  if ((m = RE_SAY.exec(line))) return { type: "say", name: m[1].trim(), text: m[2].trim().slice(0, 300) };
   return null;
 }
 

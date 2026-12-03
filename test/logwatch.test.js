@@ -14,6 +14,11 @@ assert.deepStrictEqual(parseLine(T + ": You have entered Lioneye's Watch."), { t
 assert.deepStrictEqual(parseLine(T + ": Sarah_Witch (Witch) is now level 7"), { type: "level", name: "Sarah_Witch", cls: "Witch", level: 7 });
 assert.deepStrictEqual(parseLine(T + ": Sarah_Witch has been slain."), { type: "death", name: "Sarah_Witch" });
 assert.strictEqual(parseLine(T + "#Global: someone: hi"), null);
+assert.deepStrictEqual(parseLine(T + "Tarkleigh: Good work, exile. Take this."), { type: "say", name: "Tarkleigh", text: "Good work, exile. Take this." });
+assert.strictEqual(parseLine(T + "Weylam Roth: Ahoy!").name, "Weylam Roth");
+assert.strictEqual(parseLine(T + "@From Bob: hey"), null, "whispers are not dialogue");
+assert.strictEqual(parseLine(T + "<GUILD> Bob: hey"), null, "guild-tagged chat is not dialogue");
+assert.strictEqual(parseLine(T + ": You have entered The Coast.").type, "zone", "system lines keep working");
 assert.strictEqual(parseLine(T + "@From Bob: You have entered The Coast."), null, "whispers must not count as zone changes");
 assert.strictEqual(actOfArea("1_10_1"), null);
 assert.strictEqual(actOfArea("2_10_1"), 10);

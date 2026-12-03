@@ -8,7 +8,7 @@
     return {
       v: 1, ui: { op: 90, wide: false },
       char: { name: "", cls: "", level: 1, act: 1, asc: 0 },
-      done: {}, bandit: "", custom: {}, seen: {}, snooze: {},
+      done: {}, bandit: "", custom: {}, seen: {}, snooze: {}, visit: {}, auto: {}, noauto: {},
       live: { zone: "", areaLevel: 0, areaId: "", town: false, at: 0, deaths: 0 }, tree: null,
       steps: [
         { id: "ex1", lvl: 2, t: "Example: walk to the first life and damage cluster", pts: 2, done: false, ex: true },
@@ -27,7 +27,7 @@
       v: 1, ui: Object.assign({}, d.ui, o.ui || {}), source: o.source || null,
       char: Object.assign({}, d.char, o.char || {}),
       done: o.done || {}, bandit: o.bandit || "", custom: o.custom || {},
-      seen: o.seen || {}, snooze: o.snooze || {}, tree: o.tree || null, live: Object.assign({}, d.live, o.live || {}),
+      seen: o.seen || {}, snooze: o.snooze || {}, tree: o.tree || null, visit: o.visit || {}, auto: o.auto || {}, noauto: o.noauto || {}, live: Object.assign({}, d.live, o.live || {}),
       steps: Array.isArray(o.steps) ? o.steps : d.steps,
       gear: { slots: g.slots || {}, res: Object.assign({}, d.gear.res, g.res || {}), account: g.account || "", auto: g.auto !== false, sync: g.sync || null, passives: g.passives || null, err: g.err || null, clip: g.clip || null }
     };
@@ -131,7 +131,8 @@
           if (q.pp && /respec/.test(q.r)) side = '<span class="pp">+' + q.pp + " pt</span><span>" + esc(q.npc) + ", +2 respec</span>";
           else if (q.pp) side = '<span class="pp">+' + q.pp + " pt</span><span>" + esc(q.npc) + "</span>";
         }
-        return '<li class="q' + (d ? " done" : "") + (q.ms ? " ms" : "") + '"><label><input type="checkbox" data-a="q" data-id="' + q.id + '"' + (d ? " checked" : "") + '><span class="qt">' + esc(q.t) + '</span></label><div class="side">' + side + "</div></li>";
+        var tag = d && S.auto[q.id] ? '<span class="tag" title="Ticked from the game log">auto</span>' : !d && visited(a, q) ? '<span class="tag" title="You have been to this quest\'s zone">visited</span>' : "";
+        return '<li class="q' + (d ? " done" : "") + (q.ms ? " ms" : "") + '"><label><input type="checkbox" data-a="q" data-id="' + q.id + '"' + (d ? " checked" : "") + '><span class="qt">' + esc(q.t) + "</span>" + tag + '</label><div class="side">' + side + "</div></li>";
       }).join("");
       return '<details class="act' + (complete ? " complete" : "") + '" data-n="' + a.n + '"' + (open ? " open" : "") + ">" +
         '<summary><span class="actno">' + (a.n === 10 ? "X" : ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX"][a.n]) + "</span>" +
@@ -229,7 +230,11 @@
   var app = $("#app");
   app.addEventListener("change", function (e) {
     var t = e.target, a = t.dataset.a;
-    if (a === "q") { S.done[t.dataset.id] = t.checked; save(); render(); }
+    if (a === "q") {
+      S.done[t.dataset.id] = t.checked;
+      if (!t.checked && S.auto[t.dataset.id]) { delete S.auto[t.dataset.id]; S.noauto[t.dataset.id] = true; }
+      save(); render();
+    }
     else if (a === "bandit") { S.bandit = t.value; save(); render(); }
     else if (a === "step") { S.steps.forEach(function (s) { if (s.id === t.dataset.id) s.done = t.checked; }); save(); render(); }
     else if (a === "gsel") { slotOf(t.dataset.s)[t.dataset.f] = t.value; save(); render(); }
@@ -440,9 +445,10 @@
   var GR = window.LedgerGear, syncing = false, lastAuto = 0;
   function gearState() {
     var sy = S.gear.sync;
-    if (!sy || !sy.slots || sy.character !== S.char.name) return null;
+    if (!sy || !sy.slots || !sameName(sy.character, S.char.name)) return null;
     return { slots: sy.slots, flasks: sy.flasks || [], synced: true };
   }
+  function sameName(a, b) { return String(a || "").toLowerCase() === String(b || "").toLowerCase() && !!a; }
   function banditRes() { return S.bandit === "alira" && S.done["a2-bandits"] ? 15 : 0; }
   /* resistances shown in game, as far as gear can tell: gear + bandit − Kitava penalty */
   function effRes() {
@@ -451,24 +457,33 @@
     return { fire: t.fire + br - pen, cold: t.cold + br - pen, light: t.light + br - pen, chaos: t.chaos - pen, gear: t, bandit: br, pen: pen };
   }
   function syncGear(manual) {
-    if (!API || !API.fetchGear || !S.gear.account || !S.char.name || syncing) return;
+    if (!API || !API.fetchGear || !S.gear.account || syncing) return;
     syncing = true; LIVE.gearBusy = true;
     if (manual) render();
-    if (API.fetchPassives) API.fetchPassives(S.gear.account, S.char.name).then(onPassives, function () {});
     API.fetchGear(S.gear.account, S.char.name).then(function (r) {
       syncing = false; LIVE.gearBusy = false;
       if (r && r.ok) {
+        var ch = r.character || (r.data && r.data.character) || { name: S.char.name };
+        adoptCharacter(ch);
         var parsed = GR.fromApi(r.data);
-        S.gear.sync = { at: Date.now(), slots: parsed.slots, flasks: parsed.flasks, character: S.char.name };
-        S.gear.err = null;
-        var ch = r.data && r.data.character;
-        if (ch && ch.level && ch.name === S.char.name) S.char.level = Math.max(S.char.level, ch.level);
-        syncHeader();
+        S.gear.sync = { at: Date.now(), slots: parsed.slots, flasks: parsed.flasks, character: ch.name || S.char.name };
+        S.gear.err = null; S.gear.chars = null;
+        /* passives after items: the character lookup is cached by then */
+        if (API.fetchPassives) API.fetchPassives(S.gear.account, ch.name || S.char.name).then(onPassives, function () {});
       } else if (r && (manual || r.code !== "soon")) {
-        S.gear.err = { code: r.code, msg: r.msg, at: Date.now() };
+        S.gear.err = { code: r.code, msg: r.msg, at: Date.now(), debug: r.debug || (r.lastDebug ? [r.lastDebug] : null) };
+        S.gear.chars = r.code === "nochar" ? r.chars : null;
       }
-      save(); render();
+      save(); syncHeader(); render();
     }, function (e) { syncing = false; LIVE.gearBusy = false; S.gear.err = { code: "app", msg: String(e && e.message || e), at: Date.now() }; render(); });
+  }
+  /* the site's spelling and level win over what was typed or read from the log */
+  function adoptCharacter(ch) {
+    if (!ch || !ch.name) return;
+    if (!sameName(ch.name, S.char.name)) { S.char.name = ch.name; LIVE.other = ""; }
+    else S.char.name = ch.name;
+    if (ch.cls) S.char.cls = ch.cls;
+    if (ch.level) S.char.level = Math.max(1, Math.min(100, ch.level));
   }
   function autoSync() {
     if (!S.gear.auto || !S.gear.account || Date.now() - lastAuto < 60000) return;
@@ -476,7 +491,10 @@
   }
   function onClipItem(text) {
     var it = GR.fromText(text);
-    if (!it || !it.slot || it.slot === "flask") return;
+    var first = String(text || "").split(/\r?\n/)[0].slice(0, 80);
+    if (!it || !it.slot) { LIVE.clipNote = { at: Date.now(), msg: "Copied, but not something you wear: " + first }; if (tab() === "gear") render(); return; }
+    if (it.slot === "flask") { LIVE.clipNote = { at: Date.now(), msg: "Flasks aren't compared." }; if (tab() === "gear") render(); return; }
+    LIVE.clipNote = null;
     S.gear.clip = { item: it, at: Date.now() };
     save();
     if (tab() === "guide" || tab() === "gear") render(); else updateSummary();
@@ -520,14 +538,17 @@
     var g = S.gear, err = g.err;
     var errHTML = "";
     if (err) {
-      errHTML = '<div class="gerr">' + esc(err.msg) + (err.code === "private" ? ' Make your Characters tab public on <a href="https://www.pathofexile.com/my-account/privacy" target="_blank" rel="noopener">pathofexile.com privacy settings</a>, then sync again.' : "") + "</div>";
+      errHTML = '<div class="gerr">' + esc(err.msg) + (err.code === "private" ? ' <a href="https://www.pathofexile.com/my-account/privacy" target="_blank" rel="noopener">Open privacy settings</a>' : "") + "</div>";
+      if (g.chars && g.chars.length) errHTML += '<div class="gchars">' + g.chars.map(function (c) { return '<button type="button" data-a="gpick" data-name="' + esc(c.name) + '">' + esc(c.name) + ' <span class="hint">' + esc((c.cls || "") + " " + (c.level || "")) + "</span></button>"; }).join("") + "</div>";
+      if (err.debug) errHTML += '<details class="gdebug"><summary>Technical details</summary><pre>' + esc(JSON.stringify(err.debug, null, 1)) + '</pre><button type="button" data-a="gcopy" data-text="' + esc(JSON.stringify({ code: err.code, msg: err.msg, debug: err.debug })) + '">Copy details</button></details>';
     }
+    if (LIVE.passErr && !err) errHTML += '<div class="gerr">Passive tree: ' + esc(LIVE.passErr) + "</div>";
     if (!g.account || LIVE.gearEdit) {
       return '<section class="card pad"><h2>Read your gear automatically</h2>' +
         '<div class="hint" style="margin-top:4px">The app reads what you wear from pathofexile.com, the same place Path of Building imports from. It syncs on its own when you level up or enter a town.</div>' +
         '<ol class="hint steps-help"><li>Your account name is at the top right of pathofexile.com when you log in. It ends in #1234.</li><li>Your Characters tab has to be public: <a href="https://www.pathofexile.com/my-account/privacy" target="_blank" rel="noopener">privacy settings</a>.</li></ol>' +
         '<div class="gform"><label><span class="label">Account name</span><input type="text" id="gacct" value="' + esc(g.account) + '" placeholder="YourName#1234" autocomplete="off" spellcheck="false"></label>' +
-        '<label><span class="label">Character</span><input type="text" id="gchar" value="' + esc(S.char.name) + '" placeholder="Fills in from the game" autocomplete="off" spellcheck="false"></label></div>' +
+        '<label><span class="label">Character (optional)</span><input type="text" id="gchar" value="' + esc(S.char.name) + '" placeholder="Leave empty to pick from a list" autocomplete="off" spellcheck="false"></label></div>' +
         '<div class="impbtns"><button type="button" class="primary" data-a="gconnect">Connect</button>' + (LIVE.gearEdit ? '<button type="button" class="ghost" data-a="gtab" data-tab="gear">Cancel</button>' : "") + "</div>" + errHTML + "</section>";
     }
     var sy = gearState();
@@ -544,9 +565,10 @@
       var c = compareClip();
       html += '<section class="card pad gcard ' + (c.verdict === "upgrade" ? "good" : c.verdict === "worse" ? "warn" : "info") + '"><span class="label">Copied item · ' + esc(c.label || "") + " · " + ago(clip.at) + '</span><h2><span class="r-' + clip.item.rarity + '">' + esc(clip.item.name || clip.item.base) + "</span> · " + esc(verdictText(c)) + "</h2>" + cmpBody(c) +
         '<div class="gact"><button type="button" class="ghost" data-a="gclipx">Dismiss</button></div></section>';
-    } else if (gs && LIVE.clipWatch !== false) {
+    } else if (LIVE.clipWatch !== false) {
       html += '<div class="hint">Hover an item in game and press Ctrl+C to see if it beats what you wear.</div>';
     }
+    if (LIVE.clipNote && Date.now() - LIVE.clipNote.at < 60000) html += '<div class="hint warnline">' + esc(LIVE.clipNote.msg) + "</div>";
     if (!gs) {
       html += '<details class="card pad manual"' + (S.gear.account ? "" : " open") + '><summary>Track gear by hand instead</summary><div class="panel" style="margin-top:12px">' + manualGearHTML() + "</div></details>";
       return html;
@@ -575,16 +597,17 @@
   /* ---------- passive tree: next node ---------- */
   var TR = window.LedgerTree, TREE = { model: null, loading: false, err: "", cache: null, view: null };
   function onPassives(r) {
-    if (!r || !r.ok || !r.data) return;
+    if (!r || !r.ok || !r.data) { if (r && r.code && r.code !== "soon") LIVE.passErr = r.msg; return; }
+    LIVE.passErr = "";
     var h = (r.data.hashes || []).map(Number);
-    S.gear.passives = { at: Date.now(), hashes: h, character: S.char.name };
+    S.gear.passives = { at: Date.now(), hashes: h, character: (r.character && r.character.name) || S.char.name };
     TREE.cache = null;
     autoTickSteps();
     save(); render();
   }
-  function passivesNow() { var p = S.gear.passives; return p && p.character === S.char.name ? p.hashes : null; }
+  function passivesNow() { var p = S.gear.passives; return p && sameName(p.character, S.char.name) ? p.hashes : null; }
   function loadTree() {
-    if (TREE.model || TREE.loading || !API || !API.treeData) return;
+    if (TREE.model || TREE.loading || TREE.err || !API || !API.treeData) return; /* after a failure, wait for "Try again" (treeretry) */
     TREE.loading = true;
     API.treeData(false).then(function (r) {
       TREE.loading = false;
@@ -750,6 +773,57 @@
     return true;
   }
 
+  /* ---------- automatic quest tracking ----------
+   * The game log shows every zone you enter and the lines NPCs say to you. When the NPC who hands out a
+   * quest's reward talks to you, in the act where they do that, after you've been to the quest's zone,
+   * the quest is ticked. Each automatic tick can be undone, and an undone quest is never ticked again. */
+  function visited(a, q) { return (q.zones || []).some(function (z) { return S.visit[a.n + "|" + z]; }); }
+  function npcsOf(q) { return q.npcs || (q.npc && !/ or /.test(q.npc) ? [q.npc] : []); }
+  function onNpcLine(speaker) {
+    var act = S.char.act, ticked = [];
+    if (act > 10) return false;
+    ACTS.forEach(function (a) {
+      a.items.forEach(function (q) {
+        if (S.done[q.id] || S.noauto[q.id] || !(q.pp || q.bandit)) return;
+        if ((q.npcAct || a.n) !== act) return;
+        if (!npcsOf(q).some(function (n) { return speaker === n || speaker.indexOf(n + " ") === 0 || speaker.indexOf(n + ",") === 0; })) return;
+        if (!visited(a, q)) return;
+        if (q.bandit && !S.bandit) return;
+        S.done[q.id] = true; S.auto[q.id] = { at: Date.now(), by: speaker };
+        ticked.push(q.t);
+      });
+    });
+    return ticked.length > 0;
+  }
+  function questGuideCards(out) {
+    /* just ticked automatically */
+    var recent = [];
+    ACTS.forEach(function (a) { a.items.forEach(function (q) { var x = S.auto[q.id]; if (x && S.done[q.id] && Date.now() - x.at < 10 * 60e3) recent.push({ a: a, q: q, x: x }); }); });
+    recent.forEach(function (r, i) {
+      out.push({ pri: 105 - i, tone: "good", label: "Ticked automatically", title: r.q.t + (r.q.pp ? " (+" + r.q.pp + ")" : ""), body: esc(r.x.by) + " rewarded you after your visit to " + esc(r.q.zones[0]) + ".", act: { a: "gundo", id: r.q.id, l: "Undo" }, alt: { a: "gseen", id: r.q.id, l: "OK" } });
+    });
+    /* in town with a reward waiting */
+    if (S.live.town && S.char.act <= 10) {
+      ACTS.forEach(function (a) {
+        a.items.forEach(function (q) {
+          if (S.done[q.id] || !q.pp || (q.npcAct || a.n) !== S.char.act || !visited(a, q)) return;
+          out.push({ pri: 88, tone: "here", label: "Reward waiting", title: "Talk to " + q.npc, body: "You've been to " + esc(q.zones.filter(function (z) { return S.visit[a.n + "|" + z]; })[0]) + " for " + esc(q.t) + ". " + esc(rewardLine(q)) + " It ticks itself when " + esc(q.npc) + " talks to you.", act: { a: "gq", id: q.id, l: "Done" } });
+        });
+      });
+    }
+    /* pathofexile.com shows more points than ticked quests explain */
+    var n = allocatedCount();
+    if (n != null) {
+      var extra = n - Math.max(0, S.char.level - 1) - questPts();
+      if (extra > 0) out.push({ pri: 60, tone: "info", label: "Quest points", title: extra + " quest point" + (extra === 1 ? "" : "s") + " not ticked", body: "Your tree on pathofexile.com has " + n + " points but level " + S.char.level + " and your ticked quests only explain " + (n - extra) + ". Tick the quests you've done on the Route tab.", act: { a: "gtab", tab: "route", l: "Open Route" } });
+    }
+  }
+  function allocatedCount() {
+    var h = passivesNow(); if (!h) return null;
+    if (!TREE.model) { loadTree(); return null; }
+    return h.filter(function (id) { var nd = TREE.model.nodes[id]; return nd && nd.kind !== "asc" && nd.kind !== "start"; }).length;
+  }
+
   /* ---------- guide: what to do next ---------- */
   var LIVE = { log: { ok: false, msg: "" }, compact: true, locked: false, other: "" };
 
@@ -869,6 +943,8 @@
       if (cmp && cmp.slot) out.push({ pri: 110, tone: cmp.verdict === "upgrade" ? "good" : cmp.verdict === "worse" ? "warn" : "info", label: "Copied item · " + cmp.label, title: verdictText(cmp) + ": " + (clip.item.name || clip.item.base), body: cmpBody(cmp, true), act: { a: "gclipx", l: "Dismiss" } });
     }
 
+    questGuideCards(out);
+
     /* 9. a different character in the log */
     if (LIVE.other) out.push({ pri: 95, tone: "info", label: "Character", title: "Now playing " + LIVE.other.name, body: "The game log shows " + esc(LIVE.other.name) + " (level " + LIVE.other.level + "). This ledger tracks " + esc(S.char.name) + ".", act: { a: "gswitch", l: "Track " + LIVE.other.name }, alt: { a: "gignore", l: "Ignore" } });
 
@@ -918,6 +994,8 @@
     else if (a === "gasc") { S.char.asc = Math.max(S.char.asc, num(b.dataset.n, 0)); syncHeader(); }
     else if (a === "gtab") { LIVE.gearEdit = false; if (location.hash.slice(1) === b.dataset.tab) render(); else location.hash = b.dataset.tab; return true; }
     else if (a === "gclipx") { S.gear.clip = null; }
+    else if (a === "gundo") { S.done[b.dataset.id] = false; delete S.auto[b.dataset.id]; S.noauto[b.dataset.id] = true; }
+    else if (a === "gseen") { if (S.auto[b.dataset.id]) S.auto[b.dataset.id].at = 0; }
     else if (a === "gcopy") {
       var txt = b.dataset.text || "";
       if (API && API.copyText) API.copyText(txt); else try { navigator.clipboard.writeText(txt); } catch (e) {}
@@ -927,9 +1005,10 @@
     else if (a === "gconnect") {
       var acct = ($("#gacct") && $("#gacct").value || "").trim(), ch = ($("#gchar") && $("#gchar").value || "").trim();
       if (!acct) { $("#gacct").focus(); return true; }
-      S.gear.account = acct; if (ch) S.char.name = ch; S.gear.err = null; LIVE.gearEdit = false; syncHeader(); save(); syncGear(true); return true;
+      S.gear.account = acct; if (ch && !sameName(ch, S.char.name)) S.char.name = ch; S.gear.err = null; LIVE.gearEdit = false; syncHeader(); save(); syncGear(true); return true;
     }
     else if (a === "gsync") { syncGear(true); return true; }
+    else if (a === "gpick") { S.char.name = b.dataset.name; S.gear.chars = null; S.gear.err = null; save(); syncHeader(); syncGear(true); return true; }
     else if (a === "gchange") { LIVE.gearEdit = true; render(); return true; }
     else if (a === "gswitch" && LIVE.other) { S.char.name = LIVE.other.name; S.char.cls = LIVE.other.cls || S.char.cls; S.char.level = LIVE.other.level; LIVE.other = ""; syncHeader(); }
     else if (a === "gignore") { LIVE.ignore = LIVE.other && LIVE.other.name; LIVE.other = ""; }
@@ -977,6 +1056,9 @@
         changed = true;
       } else if (ev.type === "zone") {
         S.live.zone = ev.name; S.live.at = Date.now(); changed = true;
+        if (S.char.act <= 10) S.visit[S.char.act + "|" + ev.name] = S.visit[S.char.act + "|" + ev.name] || Date.now();
+      } else if (ev.type === "say") {
+        if (!history && onNpcLine(ev.name)) changed = true;
       } else if (ev.type === "death" && ev.name === S.char.name) {
         S.live.deaths = (S.live.deaths || 0) + 1; changed = true;
       }

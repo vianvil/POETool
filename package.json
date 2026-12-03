@@ -1,14 +1,14 @@
 {
   "name": "exile-ledger",
   "productName": "Exile Ledger",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "Path of Exile 1 campaign companion overlay that reads your game log and tells you what to do next.",
   "main": "main.js",
   "private": true,
   "license": "MIT",
   "scripts": {
     "start": "electron .",
-    "test": "node test/logwatch.test.js && node test/gear.test.js && node test/updater.test.js && node test/tree.test.js",
+    "test": "node test/logwatch.test.js && node test/gear.test.js && node test/updater.test.js && node test/poeapi.test.js && node test/tree.test.js",
     "dist": "npx --yes electron-builder@26.18.1 --win portable"
   },
   "devDependencies": {
@@ -22,6 +22,7 @@
       "preload.js",
       "logwatch.js",
       "updater.js",
+      "poeapi.js",
       "src/**"
     ],
     "win": {

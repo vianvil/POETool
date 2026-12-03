@@ -150,38 +150,32 @@ async function pickLog() {
 /* ---------- gear: public character API ----------
  * Same data the official character page and Path of Building's import use. Needs the account's
  * Characters tab to be public (pathofexile.com > My Account > Privacy). */
+const poeapi = require("./poeapi");
 const lastFetch = { items: 0, passives: 0 };
-const ENDPOINT = { items: "get-items", passives: "get-passive-skills" };
+const charCache = new Map(); /* account -> { at, list } so items + passives share one character lookup */
+const poeFetch = (u, o) => net.fetch(u, o);
 async function fetchGear(account, character, kind) {
-  kind = ENDPOINT[kind] ? kind : "items";
+  kind = kind === "passives" ? "passives" : "items";
   account = String(account || "").trim(); character = String(character || "").trim();
-  if (!account || !character) return { ok: false, code: "input", msg: "Account name and character are both needed." };
+  if (!account) return { ok: false, code: "input", msg: "Enter your account name first." };
   const wait = 15000 - (Date.now() - lastFetch[kind]);
   if (wait > 0) return { ok: false, code: "soon", msg: "Synced a moment ago. Try again in " + Math.ceil(wait / 1000) + "s." };
   lastFetch[kind] = Date.now();
-  const q = "accountName=" + encodeURIComponent(account) + "&character=" + encodeURIComponent(character) + "&realm=pc";
-  const url = "https://www.pathofexile.com/character-window/" + ENDPOINT[kind] + "?" + q;
-  log.info("Sync " + kind + " for", character);
-  let res, body;
-  try {
-    res = await net.fetch(url, { headers: { "User-Agent": "ExileLedger/1.0 (personal overlay)", Accept: "application/json" } });
-    body = await res.text();
-  } catch (e) {
-    log.warn("Gear sync failed:", e.message);
-    return { ok: false, code: "net", msg: "Could not reach pathofexile.com (" + e.message + ")." };
+  let known = charCache.get(account);
+  if (known && Date.now() - known.at > 5 * 60e3) known = null;
+  if (!known) {
+    const list = await poeapi.getCharacters(poeFetch, account);
+    if (list.ok) charCache.set(account, { at: Date.now(), list }); else { known = null; }
+    known = { list };
   }
-  if (res.status === 403 || res.status === 401) return { ok: false, code: "private", msg: "Your characters are private, or the account name is wrong." };
-  if (res.status === 404) return { ok: false, code: "missing", msg: "pathofexile.com doesn't know that account and character. Check the spelling, including the #1234 part of the account name." };
-  if (res.status === 429) {
-    const ra = parseInt(res.headers.get("retry-after") || "60", 10);
-    lastFetch[kind] = Date.now() + ra * 1000 - 15000;
-    return { ok: false, code: "rate", msg: "pathofexile.com asked us to slow down. Trying again in " + ra + "s." };
+  const r = await poeapi.getCharData(poeFetch, account, character, kind, known.list);
+  if (r.ok) log.info("Synced " + kind + " for " + r.character.name + " (" + r.account + ")");
+  else {
+    log.warn("Sync " + kind + " failed: " + r.code + " - " + r.msg, r.debug || r.lastDebug || "");
+    if (r.code === "rate") lastFetch[kind] = Date.now() + r.retryAfter * 1000 - 15000;
+    if (r.code !== "nochar") charCache.delete(account);
   }
-  if (!res.ok) return { ok: false, code: "http", msg: "pathofexile.com answered " + res.status + "." };
-  let json;
-  try { json = JSON.parse(body); } catch (e) { return { ok: false, code: "parse", msg: "Unexpected answer from pathofexile.com." }; }
-  if (json && json.error) return { ok: false, code: json.error.code === 1 ? "missing" : "private", msg: json.error.message || "pathofexile.com refused the request." };
-  return { ok: true, data: json };
+  return r;
 }
 
 /* ---------- passive tree data: GGG's official export, cached for a week ---------- */
@@ -248,7 +242,12 @@ function startClipWatch() {
     try { t = clipboard.readText(); } catch (e) { return; }
     if (t === lastClip) return;
     lastClip = t;
-    if (/^Item Class: /.test(t) && t.length < 20000) send("gear:clip", t);
+    if (t.length > 20000) return;
+    const head = t.replace(/^\uFEFF/, "").split(/\r?\n/).slice(0, 3).join("\n");
+    if (/^Item Class: /m.test(head) || /^Rarity: /m.test(head)) {
+      log.info("Copied item: " + head.split(/\r?\n/)[0].slice(0, 60));
+      send("gear:clip", t.replace(/^\uFEFF/, ""));
+    }
   }, 400);
 }
 

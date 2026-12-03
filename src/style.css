@@ -239,3 +239,9 @@ body.compact nav a { padding: 6px 8px; }
 .updbanner button { padding: 1px 10px; font-size: 12px; }
 .updbanner button.ghost { color: #fff; border-color: rgba(255,255,255,.6); }
 .updbox { display: flex; flex-direction: column; gap: 6px; padding: 10px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.gchars { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.gchars button { padding: 3px 10px; }
+.gdebug { margin-top: 8px; font-size: 12px; color: var(--muted); }
+.gdebug summary { cursor: pointer; }
+.gdebug pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11px; max-height: 160px; overflow-y: auto; background: var(--surface2); padding: 6px; border-radius: 4px; }
+.q .tag { margin-left: 6px; font-size: 10px; }

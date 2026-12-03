@@ -1,4 +1,4 @@
-/* Campaign data for Path of Exile 1. `zones` are matched against "You have entered …" lines in the
+/* Campaign data for Path of Exile 1. `npc` is who hands out the reward, in act `npcAct` (default: the quest's act). `zones` are matched against "You have entered …" lines in the
    game log, so the guide can tell you which objective belongs to the zone you just walked into. */
 window.LEDGER_DATA = (function () {
   var ACTS = [
@@ -12,7 +12,7 @@ window.LEDGER_DATA = (function () {
     { n: 2, town: "The Forest Encampment", items: [
       { id: "a2-sacred", t: "Through Sacred Ground", npc: "Yeena", r: "+1 passive point, +2 respec points", pp: 1,
         zones: ["The Crypt Level 1", "The Crypt Level 2"], tip: "Take the Golden Hand from the altar in The Crypt Level 2 (reached from The Fellshrine Ruins)." },
-      { id: "a2-way", t: "The Way Forward", npc: "Bestel", r: "+1 passive point", pp: 1,
+      { id: "a2-way", t: "The Way Forward", npc: "Bestel", npcAct: 1, r: "+1 passive point", pp: 1,
         zones: ["The Western Forest"], tip: "Kill Captain Arteri in The Western Forest and use the Thaumetic Emblem on the blockade. The reward is with Bestel back in Act 1." },
       { id: "a2-bandits", t: "Slay All the Bandits", npc: "Eramir", bandit: 1,
         zones: ["The Broken Bridge", "The Western Forest", "The Wetlands"], tip: "Kraityn is in The Broken Bridge, Alira in The Western Forest, Oak in The Wetlands. Decide before you meet the first one." },
@@ -67,7 +67,7 @@ window.LEDGER_DATA = (function () {
     { n: 9, town: "Highgate", items: [
       { id: "a9-sands", t: "Queen of the Sands", npc: "Irasha", r: "+1 passive point", pp: 1,
         zones: ["The Oasis"], tip: "Kill Shakari in The Oasis." },
-      { id: "a9-highgate", t: "The Ruler of Highgate", npc: "Tasuni or Irasha", r: "+1 passive point", pp: 1,
+      { id: "a9-highgate", t: "The Ruler of Highgate", npc: "Tasuni or Irasha", npcs: ["Tasuni", "Irasha"], r: "+1 passive point", pp: 1,
         zones: ["The Quarry"], tip: "Kill Garukhan in The Quarry." },
       { id: "a9-boss", t: "Finish Act 9, then go on to Act 10", ms: 1,
         zones: ["The Black Heart"], tip: "The Depraved Trinity ends Act 9." } ] },
