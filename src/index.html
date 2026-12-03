@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Exile Ledger</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="shell">
+  <header class="titlebar" id="titlebar">
+    <span class="hudtitle">Exile Ledger</span>
+    <span class="save" id="savestate" role="status"></span>
+    <span class="hudbtns">
+      <label class="hudop" title="Window opacity"><input type="range" id="w-op" min="30" max="100" step="5" value="92" aria-label="Window opacity"></label>
+      <button type="button" data-w="compact" id="w-compact" title="Switch between compact and full view">Full</button>
+      <button type="button" data-w="lock" id="w-lock" title="Let clicks pass through to the game (Alt+Shift+L)">Lock</button>
+      <button type="button" data-w="hide" title="Hide (Alt+Shift+G brings it back)" aria-label="Hide">–</button>
+      <button type="button" data-w="quit" title="Quit" aria-label="Quit">×</button>
+    </span>
+  </header>
+  <div class="errbanner" id="errbanner" role="alert" hidden>
+    <b>Something went wrong.</b> It was saved to exile-ledger-app-log.txt next to start.bat.
+    <div class="errlist"></div>
+    <div class="errbtns"><button type="button" data-err="copy">Copy error</button><button type="button" data-err="close">Dismiss</button></div>
+  </div>
+  <div class="updbanner" id="updbanner" hidden>
+    <span id="updtext"></span>
+    <span class="updbtns"><button type="button" class="primary" id="updgo">Update now</button><button type="button" class="ghost" id="updlater">Later</button></span>
+  </div>
+  <div class="lockbanner" id="lockbanner" hidden>Clicks go to the game. Alt+Shift+L unlocks.</div>
+
+  <div class="wrap">
+    <section class="card pad" id="hdr" aria-label="Character">
+      <div class="vitals">
+        <label><span class="label">Character</span><input type="text" id="c-name" placeholder="Fills in from the game" autocomplete="off"></label>
+        <label><span class="label">Class / build</span><input type="text" id="c-cls" placeholder="e.g. Witch, Occultist" autocomplete="off"></label>
+        <label><span class="label">Level</span><input type="number" id="c-level" min="1" max="100" inputmode="numeric"></label>
+        <label><span class="label">Current act</span><select id="c-act"></select></label>
+        <label><span class="label">Ascendancy pts</span><input type="number" id="c-asc" min="0" max="8" inputmode="numeric"></label>
+      </div>
+    </section>
+
+    <div class="counters" role="group" aria-label="Summary">
+      <div class="counter"><span class="label">Campaign</span><b id="sum-camp">0<small>/0</small></b></div>
+      <div class="counter"><span class="label">Passive points</span><b id="sum-pts">0<small>/0</small></b></div>
+      <div class="counter"><span class="label">Gear due</span><b id="sum-gear">0</b></div>
+    </div>
+
+    <nav aria-label="Sections">
+      <a href="#guide" data-tab="guide">Guide</a>
+      <a href="#route" data-tab="route">Route</a>
+      <a href="#passives" data-tab="passives">Passives</a>
+      <a href="#gear" data-tab="gear">Gear</a>
+      <a href="#tree" data-tab="tree">Tree</a>
+    </nav>
+
+    <main id="app" class="panel"></main>
+
+    <footer>
+      <details id="tools">
+        <summary>Backup and reset</summary>
+        <div class="tools">
+          <span class="hint">Your data saves on its own. To bring over progress from the web version, use Copy backup there and paste it here.</span>
+          <div class="btns">
+            <button type="button" data-a="copy">Copy backup</button>
+            <button type="button" class="ghost" data-a="reset">Reset everything</button>
+            <span id="resetask" hidden>
+              <span class="hint">This erases all progress.</span>
+              <button type="button" data-a="reset2">Yes, erase</button>
+              <button type="button" class="ghost" data-a="resetno">Cancel</button>
+            </span>
+          </div>
+          <div class="updbox">
+          <b>Updates</b> <span class="hint" id="updver"></span>
+          <div class="btns"><button type="button" id="updcheck">Check for updates</button><span class="hint" id="updmsg" role="status"></span></div>
+          <span class="hint">Download a new exile-ledger-app.zip to your Downloads folder and the app offers to install it. No need to extract or delete anything.</span>
+        </div>
+        <textarea id="importbox" placeholder="Paste a backup here to restore it" aria-label="Backup text"></textarea>
+          <div class="btns"><button type="button" data-a="import">Restore from backup</button><span class="hint" id="toolmsg" role="status"></span></div>
+        </div>
+      </details>
+    </footer>
+  </div>
+</div>
+<script src="errors.js"></script>
+<script src="data.js"></script>
+<script src="gear.js"></script>
+<script src="tree.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
