@@ -58,6 +58,9 @@ Progress is saved to `%APPDATA%\Exile Ledger\state.json`. Logs: `exile-ledger-de
 
 ## Known limits
 
+- pathofexile.com only reports newly allocated nodes after a zone change. After a level-up the app re-reads
+  passives (`syncPassives`) on each zone change until the count grows; **Took it** (`tookNode`) counts a node
+  at once via `S.gear.pending`, dropped when the site lists it or after 3 minutes.
 - The app can't mark nodes on the in-game tree (that would need screen reading). It copies the node name
   for the game's tree search (P, Ctrl+F, Ctrl+V) and draws its own map instead.
 - Resistances count gear, allocated passive nodes and socketed jewels (from `get-passive-skills`), Alira and

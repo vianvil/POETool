@@ -129,6 +129,10 @@ Then:
 The app can't draw a marker on the game's own tree: it would have to read the game's screen or memory to
 know where you've scrolled, and that isn't allowed.
 
+**After you spend a point**, press **Took it** on the card and the next node shows right away.
+pathofexile.com only sees new nodes after you change zone, so the app also re-checks your tree on each
+zone change after a level-up and confirms it by itself.
+
 ## Hotkeys (work while the game has focus)
 
 | Keys | What it does |

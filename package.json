@@ -1,7 +1,7 @@
 {
   "name": "exile-ledger",
   "productName": "Exile Ledger",
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "Path of Exile 1 campaign companion overlay that reads your game log and tells you what to do next.",
   "main": "main.js",
   "private": true,

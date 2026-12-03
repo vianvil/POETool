@@ -627,12 +627,36 @@
     LIVE.passErr = "";
     var h = (r.data.hashes || []).map(Number);
     var jewels = (r.data.items || []).map(function (it) { return GR.fromApiItem(it, "jewel").mods; });
+    var before = S.gear.passives && sameName(S.gear.passives.character, S.char.name) ? S.gear.passives.hashes.length : -1;
+    /* a "Took it" node stays until the site lists it, or until a sync 3+ min later still doesn't (you didn't take it after all) */
+    S.gear.pending = (S.gear.pending || []).filter(function (x) { return h.indexOf(x.id) < 0 && Date.now() - x.at < 3 * 60e3; });
+    if (h.length > before && before >= 0 && !S.gear.pending.length) LIVE.passWant = 0;
+    if (LIVE.passWant && Date.now() - LIVE.passWant > 15 * 60e3) LIVE.passWant = 0;
     S.gear.passives = { at: Date.now(), hashes: h, jewels: jewels, character: (r.character && r.character.name) || S.char.name };
     TREE.cache = null;
     autoTickSteps();
     save(); render();
   }
-  function passivesNow() { var p = S.gear.passives; return p && sameName(p.character, S.char.name) ? p.hashes : null; }
+  /* nodes from the last sync, plus nodes you marked "Took it" that the site hasn't reported yet */
+  function passivesNow() {
+    var p = S.gear.passives; if (!p || !sameName(p.character, S.char.name)) return null;
+    var pend = (S.gear.pending || []).filter(function (x) { return p.hashes.indexOf(x.id) < 0; }).map(function (x) { return x.id; });
+    return pend.length ? p.hashes.concat(pend) : p.hashes;
+  }
+  /* "Took it": count the node as taken now; the next sync confirms it */
+  function tookNode(id) {
+    id = Number(id); if (!id) return;
+    S.gear.pending = (S.gear.pending || []).filter(function (x) { return x.id !== id; }).concat([{ id: id, at: Date.now() }]);
+    LIVE.passWant = Date.now(); TREE.cache = null; TREE.resCache = null; TREE.view = null;
+    autoTickSteps(); save(); render();
+  }
+  /* passives only (cheaper than a full gear sync), used after a level-up until the new node shows up */
+  var passSyncing = false, lastPassSync = 0;
+  function syncPassives() {
+    if (!API || !API.fetchPassives || !S.gear.account || !S.char.name || passSyncing || Date.now() - lastPassSync < 20000) return;
+    passSyncing = true; lastPassSync = Date.now();
+    API.fetchPassives(S.gear.account, S.char.name).then(function (r) { passSyncing = false; onPassives(r); }, function () { passSyncing = false; });
+  }
   function loadTree() {
     if (TREE.model || TREE.loading || TREE.err || !API || !API.treeData) return; /* after a failure, wait for "Try again" (treeretry) */
     TREE.loading = true;
@@ -694,7 +718,7 @@
     var n = nodeOf(r.next);
     var title = (r.unspent > 0 ? "Take: " : "Next point: ") + nodeLabel(n);
     out.push({ pri: r.unspent > 0 ? 76 : 28, tone: "pass", label: "Passive tree · " + (r.unspent > 0 ? r.unspent + " unspent" : "when you level"), title: title, body: treeCardBody(r, false),
-      act: { a: "gcopy", text: nodeLabel(n), l: "Copy for tree search" }, alt: { a: "gtab", tab: "tree", l: "Show map" } });
+      act: { a: "gcopy", text: nodeLabel(n), l: "Copy for tree search" }, alt: r.unspent > 0 ? { a: "ttook", id: r.next, l: "Took it" } : { a: "gtab", tab: "tree", l: "Show map" } });
     return true;
   }
 
@@ -710,12 +734,17 @@
     else if (r.next != null) {
       var n = nodeOf(r.next);
       head = '<span class="label">' + (r.unspent > 0 ? r.unspent + " unspent point" + (r.unspent === 1 ? "" : "s") : "Next point when you level") + "</span><h2>" + esc(nodeLabel(n)) + "</h2>" + treeCardBody(r, true) +
-        '<div class="gact"><button type="button" class="primary" data-a="gcopy" data-text="' + esc(nodeLabel(n)) + '">Copy for tree search</button><span class="hint">In game: P, then Ctrl+F, then Ctrl+V</span></div>';
+        '<div class="gact"><button type="button" class="primary" data-a="gcopy" data-text="' + esc(nodeLabel(n)) + '">Copy for tree search</button>' + (r.unspent > 0 ? '<button type="button" data-a="ttook" data-id="' + r.next + '">Took it</button>' : "") + '<span class="hint">In game: P, then Ctrl+F, then Ctrl+V</span></div>' + treeSyncLine();
     }
     var legend = '<div class="tlegend"><span><i class="lg alloc"></i>Taken</span><span><i class="lg plan"></i>Planned</span><span><i class="lg next"></i>Next</span><span><i class="lg path"></i>Route</span></div>';
     var map = TREE.model && passivesNow() ? '<section class="card tmapcard"><canvas id="tmap" aria-label="Passive tree map"></canvas><div class="tctl"><button type="button" data-a="tzoom" data-z="1.5" aria-label="Zoom in">+</button><button type="button" data-a="tzoom" data-z="0.667" aria-label="Zoom out">−</button><button type="button" data-a="tcenter">Next node</button><button type="button" data-a="tall">Whole tree</button></div>' + legend + "</section>" : "";
     return '<section class="card pad"><div class="tstage"><span class="label">Plan stage</span>' + stageSel + "</div>" + head + "</section>" + map +
       '<div class="hint">The map is laid out like the in-game tree, with north up. Small passives share names, so the game highlights all of them when you search: pick the one the map marks, next to your taken nodes.</div>';
+  }
+  function treeSyncLine() {
+    var p = S.gear.passives, pend = (S.gear.pending || []).length;
+    if (!p) return "";
+    return '<div class="hint">Tree from pathofexile.com, ' + ago(p.at) + (pend ? ", plus " + pend + " you marked as taken" : "") + ". The site updates when you change zone; the app checks again after each level-up." + "</div>";
   }
   function drawTree() {
     var cv = document.getElementById("tmap"); if (!cv || !TREE.model) return;
@@ -796,6 +825,7 @@
     else if (a === "tcenter") { TREE.view = null; drawTree(); }
     else if (a === "tall") { var cv = document.getElementById("tmap"); TREE.view = wholeView(cv.clientWidth, cv.clientHeight); drawTree(); }
     else if (a === "treeretry") { TREE.err = ""; loadTree(); render(); }
+    else if (a === "ttook") tookNode(b.dataset.id);
     else return false;
     return true;
   }
@@ -1068,7 +1098,7 @@
     evs.forEach(function (ev) {
       if (ev.type === "level") {
         if (!S.char.name) { S.char.name = ev.name; if (!S.char.cls) S.char.cls = ev.cls; }
-        if (ev.name === S.char.name) { S.char.level = Math.min(100, Math.max(S.char.level, ev.level)); if (LIVE.other && LIVE.other.name === ev.name) LIVE.other = ""; if (!history) autoSync(); }
+        if (ev.name === S.char.name) { S.char.level = Math.min(100, Math.max(S.char.level, ev.level)); if (LIVE.other && LIVE.other.name === ev.name) LIVE.other = ""; if (!history) { autoSync(); LIVE.passWant = Date.now(); } }
         else if (ev.name !== LIVE.ignore) LIVE.other = { name: ev.name, cls: ev.cls, level: ev.level };
         changed = true;
       } else if (ev.type === "area") {
@@ -1081,6 +1111,8 @@
           /* the site updates your profile when you change zone: sync in town, and elsewhere if the last one is 5+ min old */
           if (!history && (ev.town || !S.gear.sync || Date.now() - S.gear.sync.at > 5 * 60e3)) autoSync();
         }
+        /* after a level-up, re-read the tree on each zone change until the point you spent shows up */
+        if (!history && LIVE.passWant) setTimeout(syncPassives, 4000);
         changed = true;
       } else if (ev.type === "zone") {
         S.live.zone = ev.name; S.live.at = Date.now(); changed = true;
