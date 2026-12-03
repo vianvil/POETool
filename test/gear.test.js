@@ -105,4 +105,12 @@ assert.strictEqual(c3.verdict, "upgrade");
 /* a worse body armour */
 const worse = G.fromText("Item Class: Body Armours\nRarity: Magic\nPlate Vest\n--------\nSockets: R B\n--------\n+5 to maximum Life\n");
 assert.strictEqual(G.compare(worse, g, { level: 30 }).verdict, "worse");
+/* resistance spellings the site and the game use */
+const R = (m) => G.stats({ mods: [m] }).res;
+assert.deepStrictEqual(R("+10% to [Fire|Fire] and [Lightning|Lightning] [Resistances|Resistances]"), { fire: 10, cold: 0, light: 10, chaos: 0 });
+assert.deepStrictEqual(R("\u22125% to [Resistances|Cold Resistance]"), { fire: 0, cold: -5, light: 0, chaos: 0 });
+assert.deepStrictEqual(R("+15% to Fire, Cold and Lightning Resistances"), { fire: 15, cold: 15, light: 15, chaos: 0 });
+assert.deepStrictEqual(R("+5% to all Resistances"), { fire: 5, cold: 5, light: 5, chaos: 5 });
+assert.deepStrictEqual(R("+1% to maximum Fire Resistance"), { fire: 0, cold: 0, light: 0, chaos: 0 });
+assert.strictEqual(G.stats({ mods: ["+22% to Cold Resistance\n+11 to maximum [Life|Life]"] }).life, 11);
 console.log("gear: all tests passed");

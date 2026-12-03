@@ -169,7 +169,13 @@ async function fetchGear(account, character, kind) {
     known = { list };
   }
   const r = await poeapi.getCharData(poeFetch, account, character, kind, known.list);
-  if (r.ok) log.info("Synced " + kind + " for " + r.character.name + " (" + r.account + ")");
+  if (r.ok) {
+    const items = (r.data && r.data.items) || [];
+    const sample = items.slice(0, 12).map((it) => it.inventoryId + ": " + ((it.implicitMods || []).concat(it.explicitMods || []).slice(0, 3).join(" | ") || "(no mods)"));
+    log.info("Synced " + kind + " for " + r.character.name + " (" + r.account + "): " + items.length + " items" + (kind === "passives" ? ", " + ((r.data && r.data.hashes) || []).length + " nodes" : ""), sample);
+    /* the last answer, so a wrong number can be traced to what the site sent */
+    try { fs.writeFileSync(path.join(DATA(), "last-" + kind + ".json"), JSON.stringify(r.data, null, 1)); } catch (e) {}
+  }
   else {
     log.warn("Sync " + kind + " failed: " + r.code + " - " + r.msg, r.debug || r.lastDebug || "");
     if (r.code === "rate") lastFetch[kind] = Date.now() + r.retryAfter * 1000 - 15000;

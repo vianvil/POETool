@@ -92,8 +92,8 @@ If a sync fails, the Gear tab says why, and **Technical details** shows what pat
 
 After that it syncs by itself when you level up or enter a town (at most once a minute), and shows:
 
-- **Resistances** from your gear, plus Alira if you chose her, minus Kitava's penalty. The passive tree
-  isn't included, so treat these as a floor.
+- **Resistances** from your gear, passive tree and jewels, plus Alira if you chose her, minus Kitava's
+  penalty. They should match the Defence page of the character sheet (masteries and auras aren't counted).
 - **Replace first**: empty slots, white or magic items, armour with no life, boots with no movement
   speed, a body armour short on links, old items, unused flask slots.
 - **Ctrl+C check**: hover any item in game (ground, vendor, stash) and press Ctrl+C. The overlay says

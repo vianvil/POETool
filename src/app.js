@@ -453,8 +453,22 @@
   /* resistances shown in game, as far as gear can tell: gear + bandit − Kitava penalty */
   function effRes() {
     var gs = gearState(); if (!gs) return null;
-    var t = GR.resTotals(gs.slots), pen = penalty(), br = banditRes();
-    return { fire: t.fire + br - pen, cold: t.cold + br - pen, light: t.light + br - pen, chaos: t.chaos - pen, gear: t, bandit: br, pen: pen };
+    var t = GR.resTotals(gs.slots), pen = penalty(), br = banditRes(), tr = treeRes() || { fire: 0, cold: 0, light: 0, chaos: 0, none: true };
+    return { fire: t.fire + tr.fire + br - pen, cold: t.cold + tr.cold + br - pen, light: t.light + tr.light + br - pen, chaos: t.chaos + tr.chaos - pen, gear: t, tree: tr, bandit: br, pen: pen };
+  }
+  /* resistances from allocated passives and socketed jewels; null until both the sync and the tree data are in */
+  function treeRes() {
+    var h = passivesNow(); if (!h) return null;
+    if (!TREE.model) { loadTree(); return null; }
+    var key = h.length + ":" + h[h.length - 1] + ":" + (S.gear.passives.at || 0);
+    if (TREE.resCache && TREE.resCache.key === key) return TREE.resCache.r;
+    var mods = [];
+    h.forEach(function (id) { var nd = TREE.model.nodes[id]; if (nd && nd.kind !== "mastery") mods = mods.concat(nd.stats || []); });
+    (S.gear.passives.jewels || []).forEach(function (j) { mods = mods.concat(j); });
+    var r = GR.stats({ mods: mods }).res;
+    r.jewels = (S.gear.passives.jewels || []).length;
+    TREE.resCache = { key: key, r: r };
+    return r;
   }
   function syncGear(manual) {
     if (!API || !API.fetchGear || !S.gear.account || syncing) return;
@@ -470,6 +484,8 @@
         S.gear.err = null; S.gear.chars = null;
         /* passives after items: the character lookup is cached by then */
         if (API.fetchPassives) API.fetchPassives(S.gear.account, ch.name || S.char.name).then(onPassives, function () {});
+      } else if (r && r.code === "soon" && !manual) {
+        setTimeout(function () { syncGear(false); }, 16000); /* the site was asked a moment ago; try once more after the pause */
       } else if (r && (manual || r.code !== "soon")) {
         S.gear.err = { code: r.code, msg: r.msg, at: Date.now(), debug: r.debug || (r.lastDebug ? [r.lastDebug] : null) };
         S.gear.chars = r.code === "nochar" ? r.chars : null;
@@ -503,7 +519,11 @@
     var c = S.gear.clip, gs = gearState();
     if (!c) return null;
     if (!gs) return { slot: c.item.slot === "ring" ? "r1" : c.item.slot, label: GR.SLOT_NAMES[c.item.slot] || "Ring", verdict: "unknown", lines: GR.stats ? statLines(c.item) : [], notes: ["Connect your character on the Gear tab to compare with what you wear."] };
-    return GR.compare(c.item, gs, { level: S.char.level, penalty: penalty(), extraRes: { fire: banditRes(), cold: banditRes(), light: banditRes() } });
+    return GR.compare(c.item, gs, { level: S.char.level, penalty: penalty(), extraRes: extraResNow() });
+  }
+  function extraResNow() {
+    var tr = treeRes() || {}, b = banditRes();
+    return { fire: b + (tr.fire || 0), cold: b + (tr.cold || 0), light: b + (tr.light || 0), chaos: tr.chaos || 0 };
   }
   function statLines(it) {
     var st = GR.stats(it), out = [];
@@ -580,7 +600,13 @@
       var txt = r[0] === "chaos" ? (v < 0 ? "Negative" : "Fine") : v >= 75 ? "Capped" + (v > 75 ? " +" + (v - 75) : "") : "Needs +" + (cap - v);
       return '<div class="cell"><span class="label">' + r[1] + '</span><b class="resv">' + v + '%</b><span class="chip ' + cls + '">' + txt + "</span></div>";
     }).join("");
-    html += '<section class="card pad"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px"><h2>Resistances</h2><span class="hint">Gear' + (er.bandit ? " + Alira " + er.bandit + "%" : "") + (er.pen ? " − " + er.pen + "% Kitava" : "") + ". Passive tree not included.</span></div><div class=\"res\">" + res + "</div></section>";
+    var src = "Gear" + (er.tree.none ? "" : " + passive tree" + (er.tree.jewels ? " + jewels" : "")) + (er.bandit ? " + Alira " + er.bandit + "%" : "") + (er.pen ? " − " + er.pen + "% Kitava" : "") + ".";
+    var miss = er.tree.none ? (passivesNow() ? (TREE.err ? " Passive tree data couldn't load, so the tree isn't counted." : " Loading the passive tree…") : " Passive tree not synced yet, so it isn't counted.") : "";
+    var nItems = GR.SLOT_ORDER.filter(function (k) { return gs.slots[k]; }).length;
+    var nMods = GR.SLOT_ORDER.reduce(function (n, k) { return n + (gs.slots[k] ? gs.slots[k].mods.length : 0); }, 0);
+    var warn = !nItems ? '<div class="gerr">pathofexile.com listed no equipped items for ' + esc(S.char.name) + ". Is that the character you're playing? Press Sync now after changing zone.</div>" :
+      !nMods ? '<div class="gerr">pathofexile.com sent ' + nItems + " items but no mod text, so nothing could be counted. Send the app log (it lists what came back).</div>" : "";
+    html += '<section class="card pad"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px"><h2>Resistances</h2><span class="hint">' + esc(src + miss) + " Synced " + ago(S.gear.sync.at) + '.</span></div><div class="res">' + res + "</div>" + warn + "</section>";
     var pri = GR.analyse(gs, S.char.level);
     html += '<section class="card pad"><h2 style="margin-bottom:8px">Replace first</h2>' + (pri.length ? '<ul class="queue">' + pri.map(function (x) {
       return "<li><b>" + esc(x.label) + "</b>" + (x.item ? '<span class="nm r-' + x.item.rarity + '">' + esc(x.item.name || x.item.base) + "</span>" : "") + x.issues.map(function (i) { return '<span class="chip ' + (i.sev >= 3 ? "neg" : "need") + '">' + esc(i.t) + "</span>"; }).join("") + "</li>";
@@ -600,7 +626,8 @@
     if (!r || !r.ok || !r.data) { if (r && r.code && r.code !== "soon") LIVE.passErr = r.msg; return; }
     LIVE.passErr = "";
     var h = (r.data.hashes || []).map(Number);
-    S.gear.passives = { at: Date.now(), hashes: h, character: (r.character && r.character.name) || S.char.name };
+    var jewels = (r.data.items || []).map(function (it) { return GR.fromApiItem(it, "jewel").mods; });
+    S.gear.passives = { at: Date.now(), hashes: h, jewels: jewels, character: (r.character && r.character.name) || S.char.name };
     TREE.cache = null;
     autoTickSteps();
     save(); render();
@@ -1051,7 +1078,8 @@
           if (!history && ev.act > S.char.act) completeMilestonesBefore(ev.act);
           if (!history || ev.act !== S.char.act) S.char.act = ev.act;
           if (ev.town && ev.act <= 10) S.seen[ev.act] = true;
-          if (ev.town && !history) autoSync();
+          /* the site updates your profile when you change zone: sync in town, and elsewhere if the last one is 5+ min old */
+          if (!history && (ev.town || !S.gear.sync || Date.now() - S.gear.sync.at > 5 * 60e3)) autoSync();
         }
         changed = true;
       } else if (ev.type === "zone") {

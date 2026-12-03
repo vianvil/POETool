@@ -108,23 +108,36 @@
   }
 
   /* ---------- what an item gives ---------- */
+  /* one mod line as plain text: no markup, ordinary minus signs and spaces */
+  function norm(m) { return clean(m).replace(/[\u2212\u2013]/g, "-").replace(/[\u00a0\s]+/g, " ").trim(); }
+  var EL = { fire: "fire", cold: "cold", lightning: "light", chaos: "chaos" };
+  /* "+12% to Fire Resistance", "+10% to Fire and Cold Resistances", "+8% to all Elemental Resistances",
+     "+15% to Fire, Cold and Lightning Resistances". Not "to maximum Fire Resistance". */
+  function resOf(m, res) {
+    var x = /([+-]?\d+)% to ((?:all |Fire|Cold|Lightning|Chaos|Elemental|and|,| )+?) ?Resistances?\b/i.exec(m);
+    if (!x || /maximum/i.test(x[2])) return false;
+    var v = +x[1], w = x[2].toLowerCase(), hit = false;
+    if (/all elemental|^\s*elemental/.test(w)) { res.fire += v; res.cold += v; res.light += v; hit = true; }
+    else ["fire", "cold", "lightning", "chaos"].forEach(function (k) { if (w.indexOf(k) >= 0) { res[EL[k]] += v; hit = true; } });
+    if (/all resistances/i.test(m) && !hit) { res.fire += v; res.cold += v; res.light += v; res.chaos += v; hit = true; }
+    return hit;
+  }
   function stats(it) {
     var s = { life: 0, lifePct: 0, es: 0, res: { fire: 0, cold: 0, light: 0, chaos: 0 }, ms: 0, dps: 0 };
     if (!it) return s;
-    var EL = { fire: "fire", cold: "cold", lightning: "light", chaos: "chaos" };
-    (it.mods || []).forEach(function (m) {
-      var x;
-      if ((x = /^([+-]?\d+) to maximum Life$/i.exec(m))) s.life += +x[1];
-      else if ((x = /^(\d+)% increased maximum Life$/i.exec(m))) s.lifePct += +x[1];
-      else if ((x = /^([+-]?\d+) to maximum Energy Shield$/i.exec(m))) s.es += +x[1];
-      else if ((x = /^([+-]?\d+)% to all Elemental Resistances$/i.exec(m))) { s.res.fire += +x[1]; s.res.cold += +x[1]; s.res.light += +x[1]; }
-      else if ((x = /^([+-]?\d+)% to Fire, Cold and Lightning Resistances$/i.exec(m))) { s.res.fire += +x[1]; s.res.cold += +x[1]; s.res.light += +x[1]; }
-      else if ((x = /^([+-]?\d+)% to (Fire|Cold|Lightning|Chaos) and (Fire|Cold|Lightning|Chaos) Resistances$/i.exec(m))) { s.res[EL[x[2].toLowerCase()]] += +x[1]; s.res[EL[x[3].toLowerCase()]] += +x[1]; }
-      else if ((x = /^([+-]?\d+)% to (Fire|Cold|Lightning|Chaos) Resistance$/i.exec(m))) s.res[EL[x[2].toLowerCase()]] += +x[1];
-      else if ((x = /^(\d+)% increased Movement Speed$/i.exec(m))) s.ms += +x[1];
-      else if ((x = /^(\d+)% reduced Movement Speed$/i.exec(m))) s.ms -= +x[1];
-      else if ((x = /^\+?(\d+) to (Strength|Strength and Intelligence|Strength and Dexterity)$/i.exec(m))) s.life += Math.floor(+x[1] / 2); /* 2 strength = 1 life */
-      else if ((x = /^\+?(\d+) to all Attributes$/i.exec(m))) s.life += Math.floor(+x[1] / 2);
+    (it.mods || []).forEach(function (raw) {
+      String(raw || "").split("\n").forEach(function (line) {
+        var m = norm(line), x;
+        if (!m) return;
+        if ((x = /^([+-]?\d+) to maximum Life\b/i.exec(m))) s.life += +x[1];
+        else if ((x = /^(\d+)% increased maximum Life\b/i.exec(m))) s.lifePct += +x[1];
+        else if ((x = /^([+-]?\d+) to maximum Energy Shield\b/i.exec(m))) s.es += +x[1];
+        else if (resOf(m, s.res)) return;
+        else if ((x = /^(\d+)% increased Movement Speed\b/i.exec(m))) s.ms += +x[1];
+        else if ((x = /^(\d+)% reduced Movement Speed\b/i.exec(m))) s.ms -= +x[1];
+        else if ((x = /^\+?(\d+) to (Strength|Strength and Intelligence|Strength and Dexterity)$/i.exec(m))) s.life += Math.floor(+x[1] / 2); /* 2 strength = 1 life */
+        else if ((x = /^\+?(\d+) to all Attributes$/i.exec(m))) s.life += Math.floor(+x[1] / 2);
+      });
     });
     s.dps = weaponDps(it);
     return s;
@@ -225,6 +238,6 @@
     var s = stats(it); return s.life + (s.res.fire + s.res.cold + s.res.light) * 1.2 + s.res.chaos * 0.4;
   }
 
-  var API = { fromApi: fromApi, fromText: fromText, stats: stats, resTotals: resTotals, analyse: analyse, compare: compare, slotOfClass: slotOfClass, clean: clean, SLOT_NAMES: SLOT_NAMES, SLOT_ORDER: SLOT_ORDER, wantLinks: wantLinks };
+  var API = { fromApi: fromApi, fromApiItem: fromApiItem, norm: norm, fromText: fromText, stats: stats, resTotals: resTotals, analyse: analyse, compare: compare, slotOfClass: slotOfClass, clean: clean, SLOT_NAMES: SLOT_NAMES, SLOT_ORDER: SLOT_ORDER, wantLinks: wantLinks };
   if (typeof module !== "undefined" && module.exports) module.exports = API; else root.LedgerGear = API;
 })(this);

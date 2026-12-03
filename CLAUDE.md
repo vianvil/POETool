@@ -48,7 +48,8 @@ Progress is saved to `%APPDATA%\Exile Ledger\state.json`. Logs: `exile-ledger-de
 
 - Gear and passive sync against the real pathofexile.com. It was blocked in the build environment, so the
   response handling follows the known API shape and strips the newer `[Tag|Text]` mod markup. If the user
-  reports an error, the Gear/Tree tab shows the message.
+  reports an error, the Gear/Tree tab shows the message. Each sync logs a sample of the mods it received and
+  saves the raw answer to `%APPDATA%\Exile Ledger\last-items.json` / `last-passives.json`.
 - Automatic quest ticks assume NPC reward dialogue shows up in `Client.txt` as `] Name: text` (it does for
   most NPC lines, but not every reward has a spoken line). The **Reward waiting** card with **Done** is the
   fallback.
@@ -59,6 +60,7 @@ Progress is saved to `%APPDATA%\Exile Ledger\state.json`. Logs: `exile-ledger-de
 
 - The app can't mark nodes on the in-game tree (that would need screen reading). It copies the node name
   for the game's tree search (P, Ctrl+F, Ctrl+V) and draws its own map instead.
-- Resistances from gear leave out the passive tree, so they're a minimum.
+- Resistances count gear, allocated passive nodes and socketed jewels (from `get-passive-skills`), Alira and
+  Kitava's penalty. Masteries, auras and ascendancy nodes aren't counted.
 - Upgrade verdicts count life, resistances, movement speed, links and attack DPS, not spell damage or unique
   effects.
