@@ -28,6 +28,7 @@ contextBridge.exposeInMainWorld("ledger", {
   getUpdate: () => ipcRenderer.invoke("update:get"),
   onUpdate: (cb) => on("update:status", cb),
   onTreeShow: (cb) => on("tree:show", cb),
+  onTreeTook: (cb) => on("tree:took", cb),
   clipWatch: (on) => ipcRenderer.invoke("gear:clipwatch", on),
   onClipItem: (cb) => on("gear:clip", cb),
   ready: () => ipcRenderer.send("app:ready"),

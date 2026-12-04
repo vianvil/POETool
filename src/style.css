@@ -108,6 +108,7 @@ ul.qs { list-style: none; margin: 0; padding: 4px 16px 14px; display: flex; flex
 .res .cell { display: flex; flex-direction: column; gap: 4px; }
 .chip { font-size: 12px; font-variant-numeric: tabular-nums; }
 .chip.ok { color: var(--good); } .chip.need { color: var(--warn); } .chip.neg { color: var(--bad); } .chip.none { color: var(--muted); }
+.chip.pass { color: var(--pass); }
 .queue { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .queue li { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; padding: 8px 0; border-top: 1px solid var(--line); }
 .queue li:first-child { border-top: none; }
@@ -245,3 +246,15 @@ body.compact nav a { padding: 6px 8px; }
 .gdebug summary { cursor: pointer; }
 .gdebug pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 11px; max-height: 160px; overflow-y: auto; background: var(--surface2); padding: 6px; border-radius: 4px; }
 .q .tag { margin-left: 6px; font-size: 10px; }
+
+/* areas tab */
+.areas { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.areas summary { cursor: pointer; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.areas ul { list-style: none; margin: 0; padding: 0 0 8px; }
+.areas li { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; padding: 4px 14px; border-top: 1px solid var(--line); font-size: 13px; }
+.areas li .tick { width: 14px; color: var(--good, var(--accent)); text-align: center; flex-shrink: 0; }
+.areas li .zn { flex: 1 1 auto; }
+.areas li:not(.seen):not(.here) .zn { color: var(--muted); }
+.areas li.here { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.areas li.here .zn { font-weight: 600; color: var(--accent); }
+.areas .chip { font-size: 11px; }

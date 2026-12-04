@@ -8,7 +8,7 @@
     return {
       v: 1, ui: { op: 90, wide: false },
       char: { name: "", cls: "", level: 1, act: 1, asc: 0 },
-      done: {}, bandit: "", custom: {}, seen: {}, snooze: {}, visit: {}, auto: {}, noauto: {},
+      done: {}, bandit: "", custom: {}, seen: {}, snooze: {}, visit: {}, zlvl: {}, auto: {}, noauto: {},
       live: { zone: "", areaLevel: 0, areaId: "", town: false, at: 0, deaths: 0 }, tree: null,
       steps: [
         { id: "ex1", lvl: 2, t: "Example: walk to the first life and damage cluster", pts: 2, done: false, ex: true },
@@ -27,7 +27,7 @@
       v: 1, ui: Object.assign({}, d.ui, o.ui || {}), source: o.source || null,
       char: Object.assign({}, d.char, o.char || {}),
       done: o.done || {}, bandit: o.bandit || "", custom: o.custom || {},
-      seen: o.seen || {}, snooze: o.snooze || {}, tree: o.tree || null, visit: o.visit || {}, auto: o.auto || {}, noauto: o.noauto || {}, live: Object.assign({}, d.live, o.live || {}),
+      seen: o.seen || {}, snooze: o.snooze || {}, tree: o.tree || null, visit: o.visit || {}, zlvl: o.zlvl || {}, auto: o.auto || {}, noauto: o.noauto || {}, live: Object.assign({}, d.live, o.live || {}),
       steps: Array.isArray(o.steps) ? o.steps : d.steps,
       gear: { slots: g.slots || {}, res: Object.assign({}, d.gear.res, g.res || {}), account: g.account || "", auto: g.auto !== false, sync: g.sync || null, passives: g.passives || null, err: g.err || null, clip: g.clip || null }
     };
@@ -105,7 +105,7 @@
   }
 
   /* ---------- tabs ---------- */
-  function tab() { var h = location.hash.slice(1); return h === "route" || h === "passives" || h === "gear" || h === "tree" ? h : "guide"; }
+  function tab() { var h = location.hash.slice(1); return h === "route" || h === "passives" || h === "gear" || h === "tree" || h === "areas" ? h : "guide"; }
 
   function routeHTML() {
     var cur = S.char.act;
@@ -628,8 +628,9 @@
     var h = (r.data.hashes || []).map(Number);
     var jewels = (r.data.items || []).map(function (it) { return GR.fromApiItem(it, "jewel").mods; });
     var before = S.gear.passives && sameName(S.gear.passives.character, S.char.name) ? S.gear.passives.hashes.length : -1;
-    /* a "Took it" node stays until the site lists it, or until a sync 3+ min later still doesn't (you didn't take it after all) */
-    S.gear.pending = (S.gear.pending || []).filter(function (x) { return h.indexOf(x.id) < 0 && Date.now() - x.at < 3 * 60e3; });
+    /* a node marked as taken stays until the site lists it. It's dropped when the site has caught up by as many
+       points as were marked by then (base + ord) and still doesn't list it: you took something else. */
+    S.gear.pending = (S.gear.pending || []).filter(function (x) { return h.indexOf(x.id) < 0 && !(x.base != null && h.length >= x.base + (x.ord || 1)); });
     if (h.length > before && before >= 0 && !S.gear.pending.length) LIVE.passWant = 0;
     if (LIVE.passWant && Date.now() - LIVE.passWant > 15 * 60e3) LIVE.passWant = 0;
     S.gear.passives = { at: Date.now(), hashes: h, jewels: jewels, character: (r.character && r.character.name) || S.char.name };
@@ -644,11 +645,29 @@
     return pend.length ? p.hashes.concat(pend) : p.hashes;
   }
   /* "Took it": count the node as taken now; the next sync confirms it */
-  function tookNode(id) {
+  function tookNode(id, how) {
     id = Number(id); if (!id) return;
-    S.gear.pending = (S.gear.pending || []).filter(function (x) { return x.id !== id; }).concat([{ id: id, at: Date.now() }]);
+    var base = S.gear.passives ? S.gear.passives.hashes.length : 0;
+    var rest = (S.gear.pending || []).filter(function (x) { return x.id !== id; });
+    S.gear.pending = rest.concat([{ id: id, at: Date.now(), base: base, ord: rest.length + 1, how: how || "button", lvl: S.char.level }]);
     LIVE.passWant = Date.now(); TREE.cache = null; TREE.resCache = null; TREE.view = null;
     autoTickSteps(); save(); render();
+  }
+  function untookNode(id) {
+    id = Number(id);
+    S.gear.pending = (S.gear.pending || []).filter(function (x) { return x.id !== id; });
+    TREE.cache = null; TREE.resCache = null; save(); render();
+  }
+  /* Alt+Shift+P: you just spent a point on the node the app showed */
+  function tookShortcut() {
+    var r = treeNext();
+    if (r && !r.need && r.next != null && r.unspent > 0) tookNode(r.next, "hotkey");
+  }
+  /* On a level-up, if the app still showed a point to spend, assume you spent it on the node it showed.
+     pathofexile.com can lag well behind, so this keeps the card one step ahead; the site corrects it. */
+  function assumeTaken() {
+    var r = treeNext();
+    if (r && !r.need && r.next != null && r.unspent > 0) { tookNode(r.next, "level"); LIVE.assumed = { id: r.next, at: Date.now() }; }
   }
   /* passives only (cheaper than a full gear sync), used after a level-up until the new node shows up */
   var passSyncing = false, lastPassSync = 0;
@@ -685,7 +704,7 @@
     var h = passivesNow();
     if (!h) return { need: S.gear.account ? "sync" : "account" };
     if (!TREE.model) { loadTree(); return { need: TREE.err ? "data" : "loading" }; }
-    var si = stageIndex(), key = h.length + ":" + h[h.length - 1] + ":" + si + ":" + S.tree.at + ":" + S.char.cls;
+    var si = stageIndex(), key = h.length + ":" + h[h.length - 1] + ":" + si + ":" + S.tree.at + ":" + S.char.cls + ":" + S.char.level + ":" + questPts();
     if (TREE.cache && TREE.cache.key === key) return TREE.cache.r;
     var r = TR.nextNode(TREE.model, h, S.tree.specs[si].nodes, S.char.cls || S.tree.cls);
     r.stage = si; r.stageTitle = S.tree.specs[si].title;
@@ -718,7 +737,9 @@
     var n = nodeOf(r.next);
     var title = (r.unspent > 0 ? "Take: " : "Next point: ") + nodeLabel(n);
     out.push({ pri: r.unspent > 0 ? 76 : 28, tone: "pass", label: "Passive tree · " + (r.unspent > 0 ? r.unspent + " unspent" : "when you level"), title: title, body: treeCardBody(r, false),
-      act: { a: "gcopy", text: nodeLabel(n), l: "Copy for tree search" }, alt: r.unspent > 0 ? { a: "ttook", id: r.next, l: "Took it" } : { a: "gtab", tab: "tree", l: "Show map" } });
+      act: r.unspent > 0 ? { a: "ttook", id: r.next, l: "Took it" } : { a: "gcopy", text: nodeLabel(n), l: "Copy for tree search" }, alt: r.unspent > 0 ? { a: "gcopy", text: nodeLabel(n), l: "Copy" } : { a: "gtab", tab: "tree", l: "Show map" } });
+    var as = LIVE.assumed && Date.now() - LIVE.assumed.at < 5 * 60e3 && (S.gear.pending || []).some(function (x) { return x.id === LIVE.assumed.id; }) ? nodeOf(LIVE.assumed.id) : null;
+    if (as) out.push({ pri: 29, tone: "info", label: "Passive tree", title: "Counted " + nodeLabel(as) + " as taken", body: "You levelled up with a point still showing, so the app assumes you spent it there. pathofexile.com corrects this once it updates.", act: { a: "tuntook", id: LIVE.assumed.id, l: "I didn't take it" }, alt: { a: "tseen", l: "OK" } });
     return true;
   }
 
@@ -742,9 +763,11 @@
       '<div class="hint">The map is laid out like the in-game tree, with north up. Small passives share names, so the game highlights all of them when you search: pick the one the map marks, next to your taken nodes.</div>';
   }
   function treeSyncLine() {
-    var p = S.gear.passives, pend = (S.gear.pending || []).length;
+    var p = S.gear.passives, pend = S.gear.pending || [];
     if (!p) return "";
-    return '<div class="hint">Tree from pathofexile.com, ' + ago(p.at) + (pend ? ", plus " + pend + " you marked as taken" : "") + ". The site updates when you change zone; the app checks again after each level-up." + "</div>";
+    var html = '<div class="hint">pathofexile.com shows ' + p.hashes.length + " nodes (read " + ago(p.at) + ")" + (pend.length ? ", plus " + pend.length + " counted here: " + esc(pend.map(function (x) { return nodeLabel(nodeOf(x.id)); }).join(", ")) : "") + ". Press <b>Took it</b> or <span class=\"kbd\">Alt+Shift+P</span> after spending a point. On level-up the app assumes you took the node it showed.</div>";
+    if (LIVE.passErr) html += '<div class="gerr">Reading your tree failed: ' + esc(LIVE.passErr) + "</div>";
+    return html;
   }
   function drawTree() {
     var cv = document.getElementById("tmap"); if (!cv || !TREE.model) return;
@@ -826,6 +849,8 @@
     else if (a === "tall") { var cv = document.getElementById("tmap"); TREE.view = wholeView(cv.clientWidth, cv.clientHeight); drawTree(); }
     else if (a === "treeretry") { TREE.err = ""; loadTree(); render(); }
     else if (a === "ttook") tookNode(b.dataset.id);
+    else if (a === "tuntook") { LIVE.assumed = null; untookNode(b.dataset.id); }
+    else if (a === "tseen") { LIVE.assumed = null; render(); }
     else return false;
     return true;
   }
@@ -1031,6 +1056,24 @@
     parts.push('<span class="chip none">' + (S.char.act > 10 ? "Maps" : "Act " + S.char.act) + "</span>");
     return '<section class="card pad live">' + parts.join("") + "</section>";
   }
+  /* ---------- every area of every act ---------- */
+  function areasHTML() {
+    var AR = window.LEDGER_DATA.AREAS, act = S.char.act, tags = { t: "town", s: "side area", r: "trial", b: "boss" };
+    var questZone = {};
+    ACTS.forEach(function (a) { a.items.forEach(function (q) { (q.zones || []).forEach(function (z) { (questZone[a.n + "|" + z] = questZone[a.n + "|" + z] || []).push(q); }); }); });
+    var html = '<div class="hint">Every area of the campaign, including side areas the world map hides until you find them. Ticks show where you\'ve been (from the game log), with the area level.</div><div class="areas">';
+    for (var n = 1; n <= 10; n++) {
+      var list = AR[n] || [], seen = list.filter(function (z) { return S.visit[n + "|" + z.n]; }).length;
+      html += '<details class="card"' + (LIVE.areasClosed && LIVE.areasClosed[n] ? "" : " open") + ' data-act="' + n + '"><summary class="pad"><b>Act ' + n + "</b>" + (n === act ? ' <span class="chip ok">You are here</span>' : "") + ' <span class="hint">' + seen + " of " + list.length + " visited</span></summary><ul>";
+      html += list.map(function (z) {
+        var key = n + "|" + z.n, v = S.visit[key], here = n === act && S.live.zone === z.n, qs = questZone[key] || [];
+        var chips = z.f.split("").map(function (f) { return '<span class="chip ' + (f === "b" ? "neg" : f === "r" ? "pass" : "none") + '">' + tags[f] + "</span>"; }).join("");
+        chips += qs.map(function (q) { return '<span class="chip ' + (S.done[q.id] ? "ok" : "need") + '" title="' + esc(q.tip || "") + '">' + esc(q.pp ? "+" + q.pp + " point" + (q.pp > 1 ? "s" : "") : q.bandit ? "bandit" : "quest") + (S.done[q.id] ? " ✓" : "") + "</span>"; }).join("");
+        return '<li class="' + (here ? "here" : "") + (v ? " seen" : "") + '"><span class="tick" aria-hidden="true">' + (here ? "▶" : v ? "✓" : "") + '</span><span class="zn">' + esc(z.n) + "</span>" + (S.zlvl[key] ? '<span class="hint">lvl ' + S.zlvl[key] + "</span>" : "") + chips + "</li>";
+      }).join("") + "</ul></details>";
+    }
+    return html + "</div>";
+  }
   function guideHTML() {
     var items = computeGuide(), max = LIVE.compact ? 4 : 12, first = true;
     var cards = items.slice(0, max).map(function (it) {
@@ -1098,7 +1141,7 @@
     evs.forEach(function (ev) {
       if (ev.type === "level") {
         if (!S.char.name) { S.char.name = ev.name; if (!S.char.cls) S.char.cls = ev.cls; }
-        if (ev.name === S.char.name) { S.char.level = Math.min(100, Math.max(S.char.level, ev.level)); if (LIVE.other && LIVE.other.name === ev.name) LIVE.other = ""; if (!history) { autoSync(); LIVE.passWant = Date.now(); } }
+        if (ev.name === S.char.name) { if (!history && ev.level > S.char.level) assumeTaken(); S.char.level = Math.min(100, Math.max(S.char.level, ev.level)); if (LIVE.other && LIVE.other.name === ev.name) LIVE.other = ""; if (!history) { autoSync(); LIVE.passWant = Date.now(); } }
         else if (ev.name !== LIVE.ignore) LIVE.other = { name: ev.name, cls: ev.cls, level: ev.level };
         changed = true;
       } else if (ev.type === "area") {
@@ -1116,7 +1159,7 @@
         changed = true;
       } else if (ev.type === "zone") {
         S.live.zone = ev.name; S.live.at = Date.now(); changed = true;
-        if (S.char.act <= 10) S.visit[S.char.act + "|" + ev.name] = S.visit[S.char.act + "|" + ev.name] || Date.now();
+        if (S.char.act <= 10) { S.visit[S.char.act + "|" + ev.name] = S.visit[S.char.act + "|" + ev.name] || Date.now(); if (S.live.areaLevel) S.zlvl[S.char.act + "|" + ev.name] = S.live.areaLevel; }
       } else if (ev.type === "say") {
         if (!history && onNpcLine(ev.name)) changed = true;
       } else if (ev.type === "death" && ev.name === S.char.name) {
@@ -1158,6 +1201,10 @@
     if (e.key === "Enter" && (e.target.id === "gacct" || e.target.id === "gchar")) { var b = $('[data-a="gconnect"]'); if (b) b.click(); }
   });
   /* the guide lives inside #app, so hook its buttons ahead of the tab handlers */
+  $("#app").addEventListener("toggle", function (e) {
+    var d = e.target; if (!d.dataset || !d.dataset.act) return;
+    LIVE.areasClosed = LIVE.areasClosed || {}; LIVE.areasClosed[d.dataset.act] = !d.open;
+  }, true);
   $("#app").addEventListener("click", function (e) {
     var b = e.target.closest("button[data-a]"); if (!b) return;
     if (/^(g|log|t)/.test(b.dataset.a) && doGuide(b)) e.stopImmediatePropagation();
@@ -1166,11 +1213,12 @@
   render = (function (base) {
     return function () {
       var t = tab();
-      if (t === "guide" || t === "tree") {
-        $("#app").innerHTML = t === "guide" ? guideHTML() : treeHTML();
+      if (t === "guide" || t === "tree" || t === "areas") {
+        $("#app").innerHTML = t === "guide" ? guideHTML() : t === "areas" ? areasHTML() : treeHTML();
         document.querySelectorAll("nav a").forEach(function (a) { a.classList.toggle("on", a.dataset.tab === t); if (a.dataset.tab === t) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
         updateSummary();
         if (t === "tree") drawTree();
+        if (t === "areas" && !LIVE.areasScrolled) { LIVE.areasScrolled = true; var cur = document.querySelector(".areas .here") || document.querySelector(".areas details[open]"); if (cur) cur.scrollIntoView({ block: "center" }); }
       } else base();
     };
   })(render);
@@ -1216,6 +1264,7 @@
       API.onGuideDone(guideShortcut);
       if (API.onClipItem) API.onClipItem(onClipItem);
       if (API.onUpdate) { API.onUpdate(showUpdate); API.getUpdate().then(showUpdate, function () {}); }
+      if (API.onTreeTook) API.onTreeTook(tookShortcut);
       if (API.onTreeShow) API.onTreeShow(function () { TREE.view = null; if (tab() === "tree") render(); else location.hash = "tree"; });
       try { LIVE.clipWatch = await API.clipWatch(); } catch (e) {}
     } else {

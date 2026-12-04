@@ -25,8 +25,8 @@ and tells the player what to do next. The user runs it on Windows from `start.ba
 | `logwatch.js` | Parses and tails `Client.txt`: area (id, level, act), zone entered, level-up, death, NPC dialogue (`say`) |
 | `updater.js` | In-place updates from GitHub (`update.json`) or a newer `exile-ledger-app*.zip` in Downloads; keeps `node_modules`, logs and a configured `update.json`; backs up to `.backup/` |
 | `get-electron.js` | Downloads the Electron runtime. Replaces Electron's own installer, which npm 12 blocks and which exited silently on Node 26 |
-| `src/app.js` | All screen logic: state, tabs (Guide, Route, Passives, Gear, Tree), guide cards, log handling, automatic quest ticks (`onNpcLine`, `questGuideCards`; `S.visit`, `S.auto`, `S.noauto`) |
-| `src/data.js` | Campaign quests per act: zones, tips, reward NPC (`npc`, `npcs`, `npcAct` when the reward is in another act) |
+| `src/app.js` | All screen logic: state, tabs (Guide, Route, Passives, Gear, Tree, Areas), guide cards, log handling, automatic quest ticks (`onNpcLine`, `questGuideCards`; `S.visit`, `S.auto`, `S.noauto`) |
+| `src/data.js` | `AREAS`: every area per act with flags (town, side, trial, boss). Campaign quests per act: zones, tips, reward NPC (`npc`, `npcs`, `npcAct` when the reward is in another act) |
 | `src/gear.js` | Parses API items and Ctrl+C item text; resistances, "replace first" checks, upgrade verdicts |
 | `src/tree.js` | Builds the passive tree from GGG's export and picks the next node toward the Path of Building plan |
 | `src/errors.js` | Red error banner; reports screen errors to the main-process log |
@@ -53,14 +53,18 @@ Progress is saved to `%APPDATA%\Exile Ledger\state.json`. Logs: `exile-ledger-de
 - Automatic quest ticks assume NPC reward dialogue shows up in `Client.txt` as `] Name: text` (it does for
   most NPC lines, but not every reward has a spoken line). The **Reward waiting** card with **Done** is the
   fallback.
+- `AREAS` in `src/data.js` is from memory (names, order, side/trial flags), especially acts 6–10. Area names
+  must match the log's "You have entered" text to get ticks.
 - Quest zones from memory in `src/data.js`: Piety's Pets (The Lunaris Temple Level 2) and
   Reflection of Terror (The High Gardens).
 
 ## Known limits
 
-- pathofexile.com only reports newly allocated nodes after a zone change. After a level-up the app re-reads
-  passives (`syncPassives`) on each zone change until the count grows; **Took it** (`tookNode`) counts a node
-  at once via `S.gear.pending`, dropped when the site lists it or after 3 minutes.
+- pathofexile.com can lag well behind on newly allocated nodes. The app keeps its own list
+  (`S.gear.pending`): **Took it** / Alt+Shift+P (`tookNode`), and on a level-up with a point still showing it
+  assumes the shown node was taken (`assumeTaken`). An entry is dropped when the site lists it, or when the
+  site has caught up by `base + ord` nodes without it. After a level-up it also re-reads passives on each
+  zone change (`syncPassives`). `treeNext()`'s cache key must include level and quest points.
 - The app can't mark nodes on the in-game tree (that would need screen reading). It copies the node name
   for the game's tree search (P, Ctrl+F, Ctrl+V) and draws its own map instead.
 - Resistances count gear, allocated passive nodes and socketed jewels (from `get-passive-skills`), Alira and

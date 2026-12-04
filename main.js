@@ -351,7 +351,7 @@ app.whenReady().then(() => {
   /* the screen asks for the log once it is listening, so lines from before startup aren't lost */
   ipcMain.on("app:ready", () => { log.info("Screen ready"); startWatcher(); });
 
-  [["Alt+Shift+L", () => setLocked(!settings.locked)], ["Alt+Shift+G", toggleShow], ["Alt+Shift+N", () => send("guide:done", null)], ["Alt+Shift+T", () => { if (win && !win.isVisible()) toggleShow(); send("tree:show", null); }]].forEach(([k, fn]) => {
+  [["Alt+Shift+L", () => setLocked(!settings.locked)], ["Alt+Shift+G", toggleShow], ["Alt+Shift+N", () => send("guide:done", null)], ["Alt+Shift+T", () => { if (win && !win.isVisible()) toggleShow(); send("tree:show", null); }], ["Alt+Shift+P", () => send("tree:took", null)]].forEach(([k, fn]) => {
     if (!globalShortcut.register(k, fn)) log.warn("Hotkey " + k + " is taken by another program");
   });
   startClipWatch();

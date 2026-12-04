@@ -129,9 +129,15 @@ Then:
 The app can't draw a marker on the game's own tree: it would have to read the game's screen or memory to
 know where you've scrolled, and that isn't allowed.
 
-**After you spend a point**, press **Took it** on the card and the next node shows right away.
-pathofexile.com only sees new nodes after you change zone, so the app also re-checks your tree on each
-zone change after a level-up and confirms it by itself.
+**After you spend a point**, press **Took it** on the card (or **Alt+Shift+P** in game) and the next node
+shows right away. If you don't, the app assumes on your next level-up that you took the node it showed, so
+the card keeps moving even when pathofexile.com is slow to update. The site's data corrects it later.
+
+## Areas tab
+
+Every area of all ten acts, including side areas the in-game world map hides until you find them. Each
+shows whether you've been there (from the game log), its area level once visited, and tags for towns,
+side areas, Labyrinth trials, act bosses and quest rewards. Your current area is highlighted.
 
 ## Hotkeys (work while the game has focus)
 
@@ -141,6 +147,7 @@ zone change after a level-up and confirms it by itself.
 | Alt+Shift+L | Lock/unlock: when locked, clicks pass through to the game |
 | Alt+Shift+G | Hide/show the overlay |
 | Alt+Shift+T | Show the passive tree map |
+| Alt+Shift+P | I took the passive node the app shows |
 
 There's also a tray icon with the same options and a **Choose Client.txt** item.
 
